@@ -127,21 +127,26 @@ export default class LatexOcrPlugin extends Plugin {
 
 			if (result) {
 				const textToPaste = this.settings.pasteRawResult ? result.latex : this.formatLatex(result.latex);
-				const cursorBefore = editor.getCursor();
 				
 				// 粘贴内容
 				editor.replaceSelection(textToPaste);
 				
+				// 获取粘贴后的光标位置
+				const cursorAfter = editor.getCursor();
+				
 				// 如果启用了延迟清理，设置定时任务
 				if (this.settings.delayCleanup && !this.settings.pasteRawResult) {
 					const cleanupId = Date.now();
+					console.log(`[LaTeX OCR] 设置延迟清理任务 #${cleanupId}，${this.settings.cleanupDelay}ms 后执行`);
+					
 					const timeoutId = window.setTimeout(() => {
-						this.performDelayedCleanup(editor, cleanupId, cursorBefore, textToPaste);
+						console.log(`[LaTeX OCR] 执行延迟清理任务 #${cleanupId}`);
+						this.performDelayedCleanup(editor, cleanupId, cursorAfter, textToPaste);
 					}, this.settings.cleanupDelay);
 					
 					this.pendingCleanups.set(cleanupId, {
 						originalText: textToPaste,
-						position: cursorBefore,
+						position: cursorAfter,
 						timeoutId: timeoutId
 					});
 				}
@@ -656,26 +661,24 @@ export default class LatexOcrPlugin extends Plugin {
 		const pending = this.pendingCleanups.get(cleanupId);
 		if (!pending) return;
 
-		// 检查用户是否编辑了内容（光标位置是否改变）
-		const currentCursor = editor.getCursor();
-		if (currentCursor.line !== originalPosition.line || 
-		    currentCursor.ch !== originalPosition.ch + originalText.length) {
-			// 用户编辑了内容，取消清理
-			console.log("[LaTeX OCR] 用户编辑了内容，取消延迟清理");
-			this.pendingCleanups.delete(cleanupId);
-			return;
-		}
-
 		// 查找编辑器中的原始文本
 		const docContent = editor.getValue();
 		const searchText = originalText;
-		const index = docContent.indexOf(searchText, editor.posToOffset(originalPosition));
+		const startOffset = editor.posToOffset(originalPosition);
 		
-		if (index === -1) {
-			console.log("[LaTeX OCR] 找不到原始文本，取消清理");
+		// 在光标位置附近查找文本（前后各扩展一些范围）
+		const searchStart = Math.max(0, startOffset - originalText.length);
+		const searchEnd = Math.min(docContent.length, startOffset + originalText.length * 2);
+		const searchRange = docContent.substring(searchStart, searchEnd);
+		
+		const indexInRange = searchRange.indexOf(searchText);
+		if (indexInRange === -1) {
+			console.log("[LaTeX OCR] 找不到原始文本，可能已被用户编辑，取消清理");
 			this.pendingCleanups.delete(cleanupId);
 			return;
 		}
+		
+		const index = searchStart + indexInRange;
 
 		// 清理公式中的空格
 		const cleanedText = this.cleanupFormulaSpaces(originalText);

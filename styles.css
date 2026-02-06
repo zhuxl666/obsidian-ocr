@@ -1,0 +1,40 @@
+/* 插件样式 - 如果不需要可以删除此文件 */
+
+.latex-ocr-loading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px;
+    background-color: var(--background-modifier-form-field);
+    border-radius: 4px;
+    margin: 8px 0;
+}
+
+.latex-ocr-loading::before {
+    content: "";
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--text-muted);
+    border-top-color: var(--text-accent);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.latex-ocr-error {
+    color: var(--text-error);
+    padding: 12px;
+    background-color: var(--background-modifier-error);
+    border-radius: 4px;
+    margin: 8px 0;
+}
+
+.latex-ocr-success {
+    color: var(--text-success);
+    padding: 8px 0;
+}

@@ -18,9 +18,16 @@ interface OcrResult {
 	confidence?: number;
 }
 
+interface PendingCleanup {
+	originalText: string;
+	position: { line: number; ch: number };
+	timeoutId: number;
+}
+
 export default class LatexOcrPlugin extends Plugin {
 	settings: LatexOcrSettings;
 	private isProcessing = false;
+	private pendingCleanups = new Map<number, PendingCleanup>();
 
 	async onload() {
 		await this.loadSettings();
@@ -119,13 +126,24 @@ export default class LatexOcrPlugin extends Plugin {
 			const result = await this.recognizeFormula(base64);
 
 			if (result) {
-				if (this.settings.pasteRawResult) {
-					// 直接粘贴原始结果
-					editor.replaceSelection(result.latex);
-				} else {
-					// 格式化后粘贴
-					const formattedLatex = this.formatLatex(result.latex);
-					editor.replaceSelection(formattedLatex);
+				const textToPaste = this.settings.pasteRawResult ? result.latex : this.formatLatex(result.latex);
+				const cursorBefore = editor.getCursor();
+				
+				// 粘贴内容
+				editor.replaceSelection(textToPaste);
+				
+				// 如果启用了延迟清理，设置定时任务
+				if (this.settings.delayCleanup && !this.settings.pasteRawResult) {
+					const cleanupId = Date.now();
+					const timeoutId = window.setTimeout(() => {
+						this.performDelayedCleanup(editor, cleanupId, cursorBefore, textToPaste);
+					}, this.settings.cleanupDelay);
+					
+					this.pendingCleanups.set(cleanupId, {
+						originalText: textToPaste,
+						position: cursorBefore,
+						timeoutId: timeoutId
+					});
 				}
 
 				if (this.settings.showNotification) {
@@ -624,5 +642,120 @@ export default class LatexOcrPlugin extends Plugin {
 			reader.onerror = reject;
 			reader.readAsDataURL(blob);
 		});
+	}
+
+	/**
+	 * 执行延迟清理
+	 */
+	private performDelayedCleanup(
+		editor: Editor,
+		cleanupId: number,
+		originalPosition: { line: number; ch: number },
+		originalText: string
+	): void {
+		const pending = this.pendingCleanups.get(cleanupId);
+		if (!pending) return;
+
+		// 检查用户是否编辑了内容（光标位置是否改变）
+		const currentCursor = editor.getCursor();
+		if (currentCursor.line !== originalPosition.line || 
+		    currentCursor.ch !== originalPosition.ch + originalText.length) {
+			// 用户编辑了内容，取消清理
+			console.log("[LaTeX OCR] 用户编辑了内容，取消延迟清理");
+			this.pendingCleanups.delete(cleanupId);
+			return;
+		}
+
+		// 查找编辑器中的原始文本
+		const docContent = editor.getValue();
+		const searchText = originalText;
+		const index = docContent.indexOf(searchText, editor.posToOffset(originalPosition));
+		
+		if (index === -1) {
+			console.log("[LaTeX OCR] 找不到原始文本，取消清理");
+			this.pendingCleanups.delete(cleanupId);
+			return;
+		}
+
+		// 清理公式中的空格
+		const cleanedText = this.cleanupFormulaSpaces(originalText);
+		
+		if (cleanedText === originalText) {
+			// 没有需要清理的内容
+			this.pendingCleanups.delete(cleanupId);
+			return;
+		}
+
+		// 替换文本
+		const from = editor.offsetToPos(index);
+		const to = editor.offsetToPos(index + searchText.length);
+		
+		editor.replaceRange(cleanedText, from, to);
+		this.pendingCleanups.delete(cleanupId);
+		
+		if (this.settings.showNotification) {
+			new Notice("✅ 已自动优化公式格式", 2000);
+		}
+		
+		console.log("[LaTeX OCR] 延迟清理完成");
+	}
+
+	/**
+	 * 清理公式中的空格（O(n) 算法）
+	 * $ a $ -> $a$
+	 */
+	private cleanupFormulaSpaces(text: string): string {
+		let result = '';
+		let inInlineFormula = false;
+		let formulaContent = '';
+		let lastDollarIndex = -1;
+		
+		for (let i = 0; i < text.length; i++) {
+			if (text[i] === '$') {
+				// 检查是否是块级公式 $$
+				if (i + 1 < text.length && text[i + 1] === '$') {
+					// 跳过块级公式，原样保留
+					if (inInlineFormula) {
+						// 结束当前行内公式
+						result += '$' + formulaContent.trim() + '$';
+						formulaContent = '';
+						inInlineFormula = false;
+					}
+					
+					// 找到块级公式的结束
+					const endIndex = text.indexOf('$$', i + 2);
+					if (endIndex !== -1) {
+						result += text.substring(i, endIndex + 2);
+						i = endIndex + 1;
+						continue;
+					}
+				}
+				
+				if (!inInlineFormula) {
+					// 进入行内公式
+					inInlineFormula = true;
+					formulaContent = '';
+					lastDollarIndex = i;
+				} else {
+					// 退出行内公式，添加清理后的内容
+					result += '$' + formulaContent.trim() + '$';
+					formulaContent = '';
+					inInlineFormula = false;
+				}
+			} else if (inInlineFormula) {
+				// 在行内公式中，跳过空格，保留其他字符
+				formulaContent += text[i];
+			} else {
+				// 不在公式中，直接保留
+				result += text[i];
+			}
+		}
+		
+		// 处理未闭合的行内公式
+		if (inInlineFormula && formulaContent) {
+			result += '$' + formulaContent.trim() + '$';
+		}
+		
+		return result;
 	}
 }

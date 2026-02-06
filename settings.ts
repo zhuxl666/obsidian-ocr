@@ -30,6 +30,9 @@ export interface LatexOcrSettings {
 	showNotification: boolean;
 	// 输出设置
 	pasteRawResult: boolean; // 直接粘贴原文
+	// 延迟清理设置
+	delayCleanup: boolean; // 是否启用延迟清理
+	cleanupDelay: number; // 延迟时间（毫秒）
 	// 快捷键设置
 	hotkeyModifier: string; // Ctrl, Alt, Cmd (macOS)
 	hotkeyKey: string; // l, o, r 等
@@ -54,6 +57,9 @@ export const DEFAULT_SETTINGS: LatexOcrSettings = {
 	showNotification: true,
 	// 输出设置
 	pasteRawResult: false,
+	// 延迟清理设置
+	delayCleanup: true,
+	cleanupDelay: 1000,
 	// 快捷键设置
 	hotkeyModifier: "Ctrl+Shift",
 	hotkeyKey: "l",
@@ -284,6 +290,32 @@ export class LatexOcrSettingTab extends PluginSettingTab {
 					.setValue(this.plugin.settings.pasteRawResult)
 					.onChange(async (value) => {
 						this.plugin.settings.pasteRawResult = value;
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("延迟自动清理")
+			.setDesc("粘贴后延迟一段时间自动清理公式中的空格（提高响应速度）")
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.settings.delayCleanup)
+					.onChange(async (value) => {
+						this.plugin.settings.delayCleanup = value;
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("清理延迟时间")
+			.setDesc("延迟多少毫秒后执行清理（1000 = 1秒）")
+			.addSlider((slider) =>
+				slider
+					.setLimits(500, 3000, 100)
+					.setValue(this.plugin.settings.cleanupDelay)
+					.setDynamicTooltip()
+					.onChange(async (value) => {
+						this.plugin.settings.cleanupDelay = value;
 						await this.plugin.saveSettings();
 					})
 			);

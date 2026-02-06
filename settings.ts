@@ -13,6 +13,13 @@ export enum FormulaMode {
 	BLOCK = "block",
 }
 
+export enum PasteMode {
+	DIRECT_RAW = "direct_raw",
+	CLEAN_THEN_PASTE = "clean_then_paste",
+	PASTE_THEN_CLEAN = "paste_then_clean",
+	FORMATTED = "formatted",
+}
+
 export interface LatexOcrSettings {
 	ocrProvider: OcrProvider;
 	// 阿里云设置
@@ -28,11 +35,9 @@ export interface LatexOcrSettings {
 	formulaMode: FormulaMode;
 	autoRecognize: boolean;
 	showNotification: boolean;
-	// 输出设置
-	pasteRawResult: boolean; // 直接粘贴原文
-	// 延迟清理设置
-	delayCleanup: boolean; // 是否启用延迟清理
-	cleanupDelay: number; // 延迟时间（毫秒）
+	// 粘贴模式设置
+	pasteMode: PasteMode; // 粘贴模式
+	cleanupDelay: number; // 延迟清理的延迟时间（毫秒）
 	// 快捷键设置
 	hotkeyModifier: string; // Ctrl, Alt, Cmd (macOS)
 	hotkeyKey: string; // l, o, r 等
@@ -55,10 +60,8 @@ export const DEFAULT_SETTINGS: LatexOcrSettings = {
 	formulaMode: FormulaMode.AUTO,
 	autoRecognize: true,
 	showNotification: true,
-	// 输出设置
-	pasteRawResult: false,
-	// 延迟清理设置
-	delayCleanup: true,
+	// 粘贴模式设置
+	pasteMode: PasteMode.CLEAN_THEN_PASTE,
 	cleanupDelay: 1000,
 	// 快捷键设置
 	hotkeyModifier: "Ctrl+Shift",
@@ -283,32 +286,24 @@ export class LatexOcrSettingTab extends PluginSettingTab {
 		containerEl.createEl("h3", { text: "输出设置" });
 
 		new Setting(containerEl)
-			.setName("直接粘贴原文")
-			.setDesc("直接粘贴 API 返回的原始结果，不做任何格式化处理（适用于 AI Studio）")
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.settings.pasteRawResult)
+			.setName("粘贴模式")
+			.setDesc("选择公式粘贴的处理方式")
+			.addDropdown((dropdown) =>
+				dropdown
+					.addOption(PasteMode.DIRECT_RAW, "直接粘贴原文（保留所有格式）")
+					.addOption(PasteMode.CLEAN_THEN_PASTE, "先清理后粘贴（推荐，清理空格）")
+					.addOption(PasteMode.PASTE_THEN_CLEAN, "先粘贴后清理（延迟清理）")
+					.addOption(PasteMode.FORMATTED, "格式化后粘贴（添加 $ 符号）")
+					.setValue(this.plugin.settings.pasteMode)
 					.onChange(async (value) => {
-						this.plugin.settings.pasteRawResult = value;
+						this.plugin.settings.pasteMode = value as PasteMode;
 						await this.plugin.saveSettings();
 					})
 			);
 
 		new Setting(containerEl)
-			.setName("延迟自动清理")
-			.setDesc("粘贴后延迟一段时间自动清理公式中的空格（提高响应速度）")
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.settings.delayCleanup)
-					.onChange(async (value) => {
-						this.plugin.settings.delayCleanup = value;
-						await this.plugin.saveSettings();
-					})
-			);
-
-		new Setting(containerEl)
-			.setName("清理延迟时间")
-			.setDesc("延迟多少毫秒后执行清理（1000 = 1秒）")
+			.setName("延迟清理时间")
+			.setDesc("仅在「先粘贴后清理」模式下有效（1000 = 1秒）")
 			.addSlider((slider) =>
 				slider
 					.setLimits(500, 3000, 100)

@@ -658,33 +658,52 @@ export default class LatexOcrPlugin extends Plugin {
 		originalPosition: { line: number; ch: number },
 		originalText: string
 	): void {
+		console.log(`[LaTeX OCR] 开始执行清理 #${cleanupId}`);
+		console.log(`[LaTeX OCR] 原始文本长度: ${originalText.length}`);
+		console.log(`[LaTeX OCR] 原始文本前100字符: ${originalText.substring(0, 100)}`);
+		
 		const pending = this.pendingCleanups.get(cleanupId);
-		if (!pending) return;
+		if (!pending) {
+			console.log(`[LaTeX OCR] 找不到 pending 任务 #${cleanupId}`);
+			return;
+		}
 
 		// 查找编辑器中的原始文本
 		const docContent = editor.getValue();
 		const searchText = originalText;
 		const startOffset = editor.posToOffset(originalPosition);
 		
+		console.log(`[LaTeX OCR] 光标位置: line=${originalPosition.line}, ch=${originalPosition.ch}`);
+		console.log(`[LaTeX OCR] startOffset: ${startOffset}`);
+		console.log(`[LaTeX OCR] docContent.length: ${docContent.length}`);
+		
 		// 在光标位置附近查找文本（前后各扩展一些范围）
 		const searchStart = Math.max(0, startOffset - originalText.length);
 		const searchEnd = Math.min(docContent.length, startOffset + originalText.length * 2);
 		const searchRange = docContent.substring(searchStart, searchEnd);
 		
+		console.log(`[LaTeX OCR] searchStart: ${searchStart}, searchEnd: ${searchEnd}`);
+		console.log(`[LaTeX OCR] searchRange.length: ${searchRange.length}`);
+		
 		const indexInRange = searchRange.indexOf(searchText);
+		console.log(`[LaTeX OCR] indexInRange: ${indexInRange}`);
+		
 		if (indexInRange === -1) {
 			console.log("[LaTeX OCR] 找不到原始文本，可能已被用户编辑，取消清理");
+			console.log(`[LaTeX OCR] searchRange 前200字符: ${searchRange.substring(0, 200)}`);
 			this.pendingCleanups.delete(cleanupId);
 			return;
 		}
 		
 		const index = searchStart + indexInRange;
+		console.log(`[LaTeX OCR] 找到文本位置: ${index}`);
 
 		// 清理公式中的空格
 		const cleanedText = this.cleanupFormulaSpaces(originalText);
+		console.log(`[LaTeX OCR] 清理后文本长度: ${cleanedText.length}`);
 		
 		if (cleanedText === originalText) {
-			// 没有需要清理的内容
+			console.log("[LaTeX OCR] 没有需要清理的内容");
 			this.pendingCleanups.delete(cleanupId);
 			return;
 		}
@@ -692,6 +711,8 @@ export default class LatexOcrPlugin extends Plugin {
 		// 替换文本
 		const from = editor.offsetToPos(index);
 		const to = editor.offsetToPos(index + searchText.length);
+		
+		console.log(`[LaTeX OCR] 替换范围: from(${from.line},${from.ch}) to(${to.line},${to.ch})`);
 		
 		editor.replaceRange(cleanedText, from, to);
 		this.pendingCleanups.delete(cleanupId);
@@ -708,6 +729,8 @@ export default class LatexOcrPlugin extends Plugin {
 	 * $ a $ -> $a$
 	 */
 	private cleanupFormulaSpaces(text: string): string {
+		console.log(`[LaTeX OCR] cleanupFormulaSpaces 输入: "${text.substring(0, 50)}..."`);
+		
 		let result = '';
 		let inInlineFormula = false;
 		let formulaContent = '';

@@ -135,6 +135,7 @@ export default class LatexOcrPlugin extends Plugin {
 				const cursorAfter = editor.getCursor();
 				
 				// 如果启用了延迟清理，设置定时任务
+				console.log(`[LaTeX OCR] delayCleanup=${this.settings.delayCleanup}, pasteRawResult=${this.settings.pasteRawResult}`);
 				if (this.settings.delayCleanup && !this.settings.pasteRawResult) {
 					const cleanupId = Date.now();
 					console.log(`[LaTeX OCR] 设置延迟清理任务 #${cleanupId}，${this.settings.cleanupDelay}ms 后执行`);
@@ -240,13 +241,31 @@ export default class LatexOcrPlugin extends Plugin {
 			const result = await this.recognizeFormula(base64);
 
 			if (result) {
-				if (this.settings.pasteRawResult) {
-					// 直接粘贴原始结果
-					editor.replaceSelection(result.latex);
-				} else {
-					// 格式化后粘贴
-					const formattedLatex = this.formatLatex(result.latex);
-					editor.replaceSelection(formattedLatex);
+				const textToPaste = this.settings.pasteRawResult ? result.latex : this.formatLatex(result.latex);
+				const cursorBefore = editor.getCursor();
+				
+				// 粘贴内容
+				editor.replaceSelection(textToPaste);
+				
+				// 获取粘贴后的光标位置
+				const cursorAfter = editor.getCursor();
+				
+				// 如果启用了延迟清理，设置定时任务
+				console.log(`[LaTeX OCR] processImageItem: delayCleanup=${this.settings.delayCleanup}, pasteRawResult=${this.settings.pasteRawResult}`);
+				if (this.settings.delayCleanup && !this.settings.pasteRawResult) {
+					const cleanupId = Date.now();
+					console.log(`[LaTeX OCR] 设置延迟清理任务 #${cleanupId}，${this.settings.cleanupDelay}ms 后执行`);
+					
+					const timeoutId = window.setTimeout(() => {
+						console.log(`[LaTeX OCR] 执行延迟清理任务 #${cleanupId}`);
+						this.performDelayedCleanup(editor, cleanupId, cursorAfter, textToPaste);
+					}, this.settings.cleanupDelay);
+					
+					this.pendingCleanups.set(cleanupId, {
+						originalText: textToPaste,
+						position: cursorAfter,
+						timeoutId: timeoutId
+					});
 				}
 
 				if (this.settings.showNotification) {
@@ -275,8 +294,25 @@ export default class LatexOcrPlugin extends Plugin {
 			const result = await this.recognizeFormula(base64Image);
 
 			if (result) {
-				const formattedLatex = this.formatLatex(result.latex);
-				editor.replaceSelection(formattedLatex);
+				const textToPaste = this.settings.pasteRawResult ? result.latex : this.formatLatex(result.latex);
+				const cursorAfter = editor.getCursor();
+				
+				editor.replaceSelection(textToPaste);
+				
+				// 添加延迟清理
+				console.log(`[LaTeX OCR] processBase64Image: delayCleanup=${this.settings.delayCleanup}, pasteRawResult=${this.settings.pasteRawResult}`);
+				if (this.settings.delayCleanup && !this.settings.pasteRawResult) {
+					const cleanupId = Date.now();
+					const timeoutId = window.setTimeout(() => {
+						this.performDelayedCleanup(editor, cleanupId, cursorAfter, textToPaste);
+					}, this.settings.cleanupDelay);
+					
+					this.pendingCleanups.set(cleanupId, {
+						originalText: textToPaste,
+						position: cursorAfter,
+						timeoutId: timeoutId
+					});
+				}
 
 				if (this.settings.showNotification) {
 					loadingNotice?.hide();

@@ -61,7 +61,7 @@ export const DEFAULT_SETTINGS: LatexOcrSettings = {
 	autoRecognize: true,
 	showNotification: true,
 	// 粘贴模式设置
-	pasteMode: PasteMode.CLEAN_THEN_PASTE,
+	pasteMode: PasteMode.PASTE_THEN_CLEAN,
 	cleanupDelay: 1000,
 	// 快捷键设置
 	hotkeyModifier: "Ctrl+Shift",
@@ -235,7 +235,8 @@ export class LatexOcrSettingTab extends PluginSettingTab {
 					2. 进入部署的应用详情页<br>
 					3. 复制 API URL 和 Access Token<br>
 					<br>
-					📖 支持 Layout Parsing API，可识别公式并返回 Markdown 格式
+					📖 基于 PaddleOCR，支持 Layout Parsing API<br>
+					✅ <strong>免费使用</strong>
 				</p>
 			`;
 		}
@@ -291,8 +292,8 @@ export class LatexOcrSettingTab extends PluginSettingTab {
 			.addDropdown((dropdown) =>
 				dropdown
 					.addOption(PasteMode.DIRECT_RAW, "直接粘贴原文（保留所有格式）")
-					.addOption(PasteMode.CLEAN_THEN_PASTE, "先清理后粘贴（推荐，清理空格）")
-					.addOption(PasteMode.PASTE_THEN_CLEAN, "先粘贴后清理（延迟清理）")
+					.addOption(PasteMode.CLEAN_THEN_PASTE, "先清理后粘贴（清理空格）")
+					.addOption(PasteMode.PASTE_THEN_CLEAN, "先粘贴后清理（推荐，延迟清理）")
 					.addOption(PasteMode.FORMATTED, "格式化后粘贴（添加 $ 符号）")
 					.setValue(this.plugin.settings.pasteMode)
 					.onChange(async (value) => {
